@@ -1,6 +1,8 @@
 """
 APEX DOCK - modular gaming desk station (3D-printable).
 
+Layout, left to right: lightning-bolt headphone tower, controller cradle, phone
+stand. Nothing stands in front of anything else.
 Holds: over-ear headphones, a game controller (DualSense / Xbox / Switch Pro),
 a phone (portrait or landscape, with a cable pass-through), Switch game cards /
 SD cards, USB sticks, small stuff (AirPods, keys) and 3 cables.
@@ -24,26 +26,29 @@ from matplotlib.textpath import TextPath
 # ============================== PARAMETERS ==============================
 NAME_TEXT = "PLAYER 1"   # engraved on the front face ("" to disable)
 
-BASE_W, BASE_D, BASE_H = 210.0, 150.0, 18.0   # fits a 220 x 220 bed
+BASE_W, BASE_D, BASE_H = 290.0, 160.0, 18.0   # fits a 300 x 320 bed (Bambu H2C / H2D)
 CORNER = 22.0            # 45-degree corner cut of the octagon footprint
 TOP_CH = 4.0             # chamfer on the top edge of the base
 BOT_CH = 0.6             # small bottom chamfer (fights elephant foot)
 FIT = 0.2                # clearance per side for every peg / socket joint
 EDGE_CH = 1.0            # edge chamfer on the plug-in parts
 
-# Headphone tower
-TOWER_X = -82.0          # centre of the tower on the base
-TOWER_T = 26.0           # tower thickness
-CABLE_HOOK = False       # True = add a hook for a wired headset cable
+# Headphone tower (lightning bolt, seen from the front)
+TOWER_X = -116.0         # centre of the tower on the base
+TOWER_T = 26.0           # tower thickness (front to back)
+BOLT_W = 22.0            # width of each bolt stroke
+BOLT_SLANT = 0.28        # sideways lean of the strokes (mm per mm of height)
 TENON_DEPTH = 10.0       # how deep pegs go into the base
 
 # Controller cradle (two identical arms, print 2)
 ARM_T = 16.0
-ARM_XS = (-15.0, 75.0)   # arm centres -> controller centred at x = 30
+CTRL_X = -2.0            # centre of the controller
+ARM_XS = (CTRL_X - 45.0, CTRL_X + 45.0)
 ARM_TENON_Y = (-30.0, 10.0)
 
-# Phone stand (part of the base)
-PHONE_X = (-12.0, 72.0)
+# Phone stand (part of the base), right end
+PHONE_X = (96.0, 140.0)
+PHONE_Y = -60.0          # moves the stand to the same depth as the controller
 PHONE_SLOT_W = 15.5      # fits phones in thick cases and a Switch console
 PHONE_TILT = 15.0        # degrees back from vertical
 
@@ -101,11 +106,6 @@ def octagon(w, d, k):
                     (hw - k, hd), (-hw + k, hd), (-hw, hd - k), (-hw, -hd + k)])
 
 
-def hexagon(cx, cy, across_flats):
-    r = across_flats / np.sqrt(3)
-    return cs_poly([(cx + r * np.cos(a), cy + r * np.sin(a)) for a in np.radians(np.arange(0, 360, 60))])
-
-
 def tenon(y0, y1, z_top_overlap=1.0, depth=TENON_DEPTH, lead=1.0):
     """Peg drawn in the profile plane, with a lead-in chamfer at the bottom."""
     return cs_poly([(y0 + lead, -depth), (y1 - lead, -depth), (y1, -depth + lead),
@@ -126,14 +126,27 @@ def text_cs(text, cap_height):
 # ------------------------------------------------------------------ parts
 
 def headphone_pillar_profile():
-    body = cs_poly([(-28, 0), (28, 0), (17, 34), (13, 182), (-13, 182), (-17, 34)])
-    if CABLE_HOOK:
-        body = body + cs_poly([(10, 106), (28, 113), (33, 118), (33, 131), (27, 131), (27, 122), (10, 118)])
+    """Lightning bolt: 3 slanted strokes joined by 2 steps.
+    Drawn in (u = world X, v = height above the base top). Top and foot are
+    both centred on u = 0, so the cap sits right above the base socket."""
+    top, w, s, overlap = 182.0, BOLT_W / 2, BOLT_SLANT, 16.0
+    seg = top / 3
+    step = s * top / 2                       # makes the bolt end where it started
+    body = cs_poly([(-22, 0), (22, 0), (15, 9), (-15, 9)])      # impact foot
+    for k in range(3):
+        v_t = top - k * seg
+        v_b = 0.0 if k == 2 else top - (k + 1) * seg - overlap
+        c_t = s * (top - v_t) - k * step
+        c_b = s * (top - v_b) - k * step
+        body = body + cs_poly([(c_b - w, v_b), (c_b + w, v_b), (c_t + w, v_t), (c_t - w, v_t)])
     p = rounded(body, r_convex=1.5, r_concave=3.0)
-    for i in range(8):                                   # honeycomb windows
-        p = p - hexagon(0, 52 + 16 * i, 12)
-    top_tenon = cs_poly([(-10, 181), (10, 181), (10, 194), (9, 195), (-9, 195), (-10, 194)])
-    return p + tenon(-20, 20) + top_tenon
+    top_tenon = cs_poly([(-8, 181), (8, 181), (8, 194), (7, 195), (-7, 195), (-8, 194)])
+    return p + tenon(-16, 16) + top_tenon
+
+
+def pillar_to_world(m):
+    """Bolt profile faces the front: X = u + TOWER_X, Y = TOWER_T/2 - w, Z = v + BASE_H."""
+    return m.transform(np.array([[1, 0, 0, TOWER_X], [0, 0, -1, TOWER_T / 2], [0, 1, 0, BASE_H]], dtype=float))
 
 
 def headphone_cap_profile():
@@ -144,7 +157,7 @@ def headphone_cap_profile():
     cz = apex - R
     angs = np.linspace(np.arcsin(half / R), -np.arcsin(half / R), 41)
     arc = [(R * np.sin(a), cz + R * np.cos(a)) for a in angs]   # from +y to -y
-    pts = [(-16, 182), (16, 182), (41, 207)] + arc + [(-41, 207)]
+    pts = [(-20, 182), (20, 182), (45, 207)] + arc + [(-45, 207)]
     return rounded(cs_poly(pts), r_convex=3.0)
 
 
@@ -169,11 +182,12 @@ def arm_profile():
 def phone_profile():
     t = np.tan(np.radians(PHONE_TILT))
     floor_z, lip_top, back_top = 24.0, 34.0, 68.0
-    f0 = 36 - (lip_top - floor_z) * t           # slot front wall bottom
+    y = PHONE_Y
+    f0 = y + 36 - (lip_top - floor_z) * t       # slot front wall bottom
     b0 = f0 + PHONE_SLOT_W                      # slot back wall bottom
     b1 = b0 + (back_top - floor_z) * t
-    pts = [(28, -1), (28, 30), (31, lip_top), (36, lip_top), (f0, floor_z), (b0, floor_z),
-           (b1, back_top), (b1 + 2.4, back_top + 3), (67, back_top + 3), (70, back_top), (70, -1)]
+    pts = [(y + 28, -1), (y + 28, 30), (y + 31, lip_top), (y + 36, lip_top), (f0, floor_z), (b0, floor_z),
+           (b1, back_top), (b1 + 2.4, back_top + 3), (y + 67, back_top + 3), (y + 70, back_top), (y + 70, -1)]
     return rounded(cs_poly(pts), r_convex=1.5, r_concave=2.0), (f0, b0, floor_z)
 
 
@@ -196,55 +210,57 @@ def build_base():
     cuts = []
     H = BASE_H
     # sockets
-    tw = TOWER_T / 2 + FIT
-    cuts.append(box(TOWER_X - tw, TOWER_X + tw, -20 - FIT, 20 + FIT, H - TENON_DEPTH - FIT, H + 1))
+    cuts.append(box(TOWER_X - 16 - FIT, TOWER_X + 16 + FIT, -TOWER_T / 2 - FIT, TOWER_T / 2 + FIT,
+                    H - TENON_DEPTH - FIT, H + 1))
     aw = ARM_T / 2 + FIT
     for ax in ARM_XS:
         cuts.append(box(ax - aw, ax + aw, ARM_TENON_Y[0] - FIT, ARM_TENON_Y[1] + FIT,
                         H - TENON_DEPTH - FIT, H + 1))
 
-    # front-left tray (AirPods, keys, flash drives)
-    tray = cs_poly([(-92, -64), (-28, -64), (-28, -37), (-92, -37)]) ^ outline.offset(-10, JoinType.Miter)
-    tray = rounded(tray, r_convex=6.0)
-    cuts.append(Manifold.extrude(tray, 11).translate((0, 0, H - 10)))
+    # two trays in front of the controller (AirPods, keys, flash drives)
+    for x0, x1 in ((CTRL_X - 74, CTRL_X - 4), (CTRL_X + 4, CTRL_X + 74)):
+        tray = rounded(cs_poly([(x0, -70), (x1, -70), (x1, -44), (x0, -44)]), r_convex=6.0)
+        cuts.append(Manifold.extrude(tray, 11).translate((0, 0, H - 10)))
 
-    # card rack: 5 slots for Switch game cards / SD cards + 2 USB stick slots
-    for i in range(5):
-        y = 30 + 7.5 * i
-        cuts.append(box(-40 - 11.8, -40 + 11.8, y - 2.1, y + 2.1, 5, H + 1))
-    for y in (40, 52):
-        cuts.append(box(-80 - 6.3, -80 + 6.3, y - 2.5, y + 2.5, 5, H + 1))
+    # card rack next to the tower: 4 slots in front, 2 behind (Switch game cards / SD cards)
+    # + 2 USB stick slots behind
+    card_x = TOWER_X + 6
+    for y in (-66, -58.5, -51, -43.5, 61, 68.5):
+        cuts.append(box(card_x - 11.8, card_x + 11.8, y - 2.1, y + 2.1, 5, H + 1))
+    for y in (40, 51):
+        cuts.append(box(card_x - 6.3, card_x + 6.3, y - 2.5, y + 2.5, 5, H + 1))
 
-    # cable clips on the right edge (5, 6.5, 8 mm cables)
-    for y, d in ((-5, 5.0), (12, 6.5), (29, 8.0)):
-        cx = BASE_W / 2 - 9
-        clip = CrossSection.circle(d / 2, SEG).translate((cx, y)) + \
-            cs_poly([(cx, y - (d - 1.5) / 2), (BASE_W / 2 + 2, y - (d - 1.5) / 2),
-                     (BASE_W / 2 + 2, y + (d - 1.5) / 2), (cx, y + (d - 1.5) / 2)])
+    # cable clips on the back edge, behind the controller (5, 6.5, 8 mm cables)
+    yb = BASE_D / 2
+    for x, d in ((CTRL_X - 38, 5.0), (CTRL_X - 13, 6.5), (CTRL_X + 12, 8.0)):
+        cy = yb - 9
+        n = (d - 1.5) / 2
+        clip = CrossSection.circle(d / 2, SEG).translate((x, cy)) + \
+            cs_poly([(x - n, cy), (x + n, cy), (x + n, yb + 2), (x - n, yb + 2)])
         # funnel mouth so the cable snaps in easily
-        mouth = cs_poly([(BASE_W / 2 - 2.5, y - (d - 1.5) / 2), (BASE_W / 2 + 2, y - d / 2 - 2),
-                         (BASE_W / 2 + 2, y + d / 2 + 2), (BASE_W / 2 - 2.5, y + (d - 1.5) / 2)])
+        mouth = cs_poly([(x - n, yb - 2.5), (x + n, yb - 2.5), (x + d / 2 + 2, yb + 2), (x - d / 2 - 2, yb + 2)])
         cuts.append(Manifold.extrude(clip + mouth, H).translate((0, 0, 6)))
 
     # phone charging cable pass-through + channel under the base to the back
-    cuts.append(box(24, 36, f0 + 2.5, b0 - 2.5, -1, H + floor_z + 1))
-    cuts.append(box(25, 35, f0 + 2.5, BASE_D / 2 + 1, -1, 6))
+    pc = (PHONE_X[0] + PHONE_X[1]) / 2
+    cuts.append(box(pc - 6, pc + 6, f0 + 2.5, b0 - 2.5, -1, H + floor_z + 1))
+    cuts.append(box(pc - 5, pc + 5, f0 + 2.5, BASE_D / 2 + 1, -1, 6))
 
     # LED underglow channel + wire exit at the back
     ring = outline.offset(-LED_IN, JoinType.Miter) - outline.offset(-LED_OUT, JoinType.Miter)
     cuts.append(Manifold.extrude(ring, LED_DEPTH + 1).translate((0, 0, -1)))
     cuts.append(box(-8, -2, BASE_D / 2 - LED_OUT - 1, BASE_D / 2 + 1, -1, LED_DEPTH))
 
-    # pockets for 4 rubber feet (12.7 mm bumpons)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            cuts.append(Manifold.cylinder(2.0, 6.6, 6.6, SEG).translate((sx * 75, sy * 48, -1)))
+    # pockets for 6 rubber feet (12.7 mm bumpons)
+    for fx in (-100, 0, 100):
+        for fy in (-52, 52):
+            cuts.append(Manifold.cylinder(2.0, 6.6, 6.6, SEG).translate((fx, fy, -1)))
 
-    # engraved name on the front face
+    # engraved name on the front face, under the controller
     if NAME_TEXT:
         t = Manifold.extrude(text_cs(NAME_TEXT, 7.0), 1.8)
         # u -> X, v -> Z, w -> -Y (proper rotation, so the text is not mirrored)
-        t = t.transform(np.array([[1, 0, 0, 30], [0, 0, -1, -BASE_D / 2 + 0.8], [0, 1, 0, 7.3]], float))
+        t = t.transform(np.array([[1, 0, 0, CTRL_X], [0, 0, -1, -BASE_D / 2 + 0.8], [0, 1, 0, 7.3]], float))
         cuts.append(t)
 
     return base - Manifold.batch_boolean(cuts, OpType.Add)
@@ -254,14 +270,14 @@ def build_parts():
     parts = {}
     # tower pillar: local = print orientation (lying flat)
     pillar_local = chamfer_extrude(headphone_pillar_profile(), TOWER_T)
-    parts["tower_pillar"] = (pillar_local, profile_to_world(pillar_local, TOWER_X - TOWER_T / 2))
+    parts["tower_pillar"] = (pillar_local, pillar_to_world(pillar_local))
 
     # tower cap: printed upright, so its print pose = world pose
     cap_t = TOWER_T + 10
     cap_local = chamfer_extrude(headphone_cap_profile(), cap_t, c=1.5)
     cap_world = profile_to_world(cap_local, TOWER_X - cap_t / 2)
     m = TOWER_T / 2 + FIT
-    socket = box(TOWER_X - m, TOWER_X + m, -10 - FIT, 10 + FIT, BASE_H + 181, BASE_H + 195 + FIT * 2)
+    socket = box(TOWER_X - 8 - FIT, TOWER_X + 8 + FIT, -m, m, BASE_H + 181, BASE_H + 195 + FIT * 2)
     cap_world = cap_world - socket
     parts["tower_cap"] = (cap_world, cap_world)
 
