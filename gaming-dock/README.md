@@ -6,7 +6,7 @@ One dock for your desk. It holds:
 
 | Spot | Holds |
 |---|---|
-| **Tower** (left) | Over-ear headphones. Hanger top is 236 mm above the desk. Has a **hook** at the back for the headset cable. |
+| **Tower** (left) | Over-ear headphones. Hanger top is 236 mm above the desk. (Wired headset? Set `CABLE_HOOK = True` to add a cable hook.) |
 | **Twin cradle** (center) | A controller: PS5 / PS4 / Xbox / Switch Pro size. |
 | **Phone slot** (back) | A phone in portrait or landscape, or a Switch. 15.5 mm wide, so thick cases fit. A **cable hole** goes down through the base, so you can charge while it stands. |
 | **Tray** (front left) | AirPods, keys, flash drives. |
@@ -38,7 +38,7 @@ Fits a **220 × 220 mm** bed (Ender 3, Bambu A1 / P1S / X1, Prusa MK4).
 
 ![exploded](renders/dock_exploded.png)
 
-1. Push the **pillar** into the big socket on the left. The cable hook faces the back.
+1. Push the **pillar** into the big socket on the left.
 2. Push the **cap** onto the top of the pillar.
 3. Push the two **arms** into the two sockets in the middle. The short front lip faces you; the tall back part leans back.
 4. Stick 4 **rubber feet** (12.7 mm, at least 3 mm tall) into the round pockets under the base.
@@ -50,6 +50,7 @@ Pegs have 0.2 mm of play. Too tight? Sand the peg a little. Too loose? Add a dro
 
 Open `generate.py` and edit the `PARAMETERS` block at the top, for example:
 - `NAME_TEXT = "PLAYER 1"` → the name on the front face (`""` = no text)
+- `CABLE_HOOK = True` → adds a hook on the tower for a wired headset cable
 - `PHONE_SLOT_W`, `FIT`, `ARM_XS`, sizes of the base
 
 Then run:

@@ -34,6 +34,7 @@ EDGE_CH = 1.0            # edge chamfer on the plug-in parts
 # Headphone tower
 TOWER_X = -82.0          # centre of the tower on the base
 TOWER_T = 26.0           # tower thickness
+CABLE_HOOK = False       # True = add a hook for a wired headset cable
 TENON_DEPTH = 10.0       # how deep pegs go into the base
 
 # Controller cradle (two identical arms, print 2)
@@ -126,8 +127,9 @@ def text_cs(text, cap_height):
 
 def headphone_pillar_profile():
     body = cs_poly([(-28, 0), (28, 0), (17, 34), (13, 182), (-13, 182), (-17, 34)])
-    hook = cs_poly([(10, 106), (28, 113), (33, 118), (33, 131), (27, 131), (27, 122), (10, 118)])
-    p = rounded(body + hook, r_convex=1.5, r_concave=3.0)
+    if CABLE_HOOK:
+        body = body + cs_poly([(10, 106), (28, 113), (33, 118), (33, 131), (27, 131), (27, 122), (10, 118)])
+    p = rounded(body, r_convex=1.5, r_concave=3.0)
     for i in range(8):                                   # honeycomb windows
         p = p - hexagon(0, 52 + 16 * i, 12)
     top_tenon = cs_poly([(-10, 181), (10, 181), (10, 194), (9, 195), (-9, 195), (-10, 194)])
